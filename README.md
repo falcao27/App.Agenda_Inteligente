@@ -11,7 +11,7 @@ PWA responsiva para organização de atividades, pronta para Vercel ou Firebase 
 - Atividades isoladas pelo `uid` autenticado
 - Sincronização em tempo real pelo Firestore
 - Regras de autorização e validação de campos
-- Firebase App Check com reCAPTCHA Enterprise
+- Firebase App Check com reCAPTCHA v3
 - Agenda, busca, filtros, prioridades, categorias e notas
 - Dashboard e estatísticas calculados somente com dados reais
 - PWA instalável no iPhone e Android
@@ -61,9 +61,9 @@ O aplicativo exige ao menos oito caracteres no cliente. Configure no Firebase um
 
 ### 4. Configurar App Check
 
-1. No Google Cloud Console, crie uma chave de site reCAPTCHA Enterprise do tipo Web.
-2. Em **Firebase → App Check**, registre o aplicativo Web com essa chave.
-3. Copie a chave para `appCheckSiteKey` em `firebase-config.js`.
+1. No console do reCAPTCHA, crie uma chave reCAPTCHA v3 para os domínios do aplicativo.
+2. Em **Firebase → App Check**, registre o aplicativo Web usando o provedor reCAPTCHA.
+3. Copie a chave pública do site para `appCheckSiteKey` em `firebase-config.js`. A chave secreta deve ser informada somente ao Firebase e nunca adicionada ao repositório.
 4. Primeiro acompanhe as métricas; quando requisições legítimas estiverem aparecendo como válidas, habilite a imposição do App Check para Firestore e Authentication.
 
 ### 5. Publicar regras e índices

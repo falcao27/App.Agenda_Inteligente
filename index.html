@@ -747,7 +747,7 @@ async function initializeApp(){
     firebaseApi={...authModule,...firestoreModule};
     const app=appModule.initializeApp(config);
     appCheckModule.initializeAppCheck(app,{
-      provider:new appCheckModule.ReCaptchaEnterpriseProvider(config.appCheckSiteKey),
+      provider:new appCheckModule.ReCaptchaV3Provider(config.appCheckSiteKey),
       isTokenAutoRefreshEnabled:true
     });
     firebaseAuth=authModule.getAuth(app);
