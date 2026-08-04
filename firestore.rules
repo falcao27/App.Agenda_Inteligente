@@ -1,0 +1,70 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owns(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function verifiedOwner(userId) {
+      return owns(userId) && request.auth.token.email_verified == true;
+    }
+
+    match /users/{userId} {
+      allow create: if owns(userId)
+        && request.resource.data.keys().hasOnly(['displayName', 'email', 'createdAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 80
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt is timestamp;
+      allow read: if verifiedOwner(userId);
+      allow update: if verifiedOwner(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 80;
+      allow delete: if verifiedOwner(userId);
+
+      match /tasks/{taskId} {
+        allow read: if verifiedOwner(userId);
+        allow create: if verifiedOwner(userId)
+          && request.resource.data.keys().hasOnly([
+            'ownerId', 'title', 'date', 'time', 'category', 'priority',
+            'notes', 'done', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.ownerId == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && request.resource.data.time is string
+          && request.resource.data.time.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+          && request.resource.data.category in ['trabalho', 'estudo', 'saude', 'pessoal', 'casa']
+          && request.resource.data.priority in ['baixa', 'media', 'alta']
+          && request.resource.data.notes is string
+          && request.resource.data.notes.size() <= 2000
+          && request.resource.data.done == false
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt is timestamp;
+        allow update: if verifiedOwner(userId)
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'updatedAt'])
+          && request.resource.data.done is bool
+          && request.resource.data.updatedAt is timestamp;
+        allow delete: if verifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

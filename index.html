@@ -368,6 +368,7 @@
   .auth-tab.active{ background:var(--surface-strong); color:var(--text); box-shadow:0 5px 14px rgba(0,0,0,.2); }
   .auth-panel{ display:none; }
   .auth-panel.active{ display:block; }
+  .auth-link{ width:100%; margin-top:12px; border:0; background:none; color:var(--violet-light); font-weight:600; cursor:pointer; }
   .login-error{ min-height:20px; color:var(--rose); font-size:12px; margin:2px 0 8px; }
   .logout-btn{ width:100%; padding:13px; border-radius:14px; border:1px solid rgba(255,92,138,.3); background:rgba(255,92,138,.08); color:var(--rose); font-weight:700; cursor:pointer; }
   .install-btn{ width:100%; padding:14px; border:0; border-radius:14px; background:var(--grad-energy); color:#fff; font-weight:700; cursor:pointer; margin-bottom:10px; }
@@ -414,12 +415,13 @@
     <div class="login-field"><label>Senha</label><input id="login-password" type="password" autocomplete="current-password" placeholder="Sua senha" required></div>
     <div class="login-error" id="login-error"></div>
     <button class="save-btn" type="submit">Entrar</button>
+    <button class="auth-link" type="button" onclick="resetPassword()">Esqueci minha senha</button>
   </form>
   <form class="auth-panel" id="register-form">
     <div class="login-field"><label>Nome completo</label><input id="register-name" autocomplete="name" placeholder="Seu nome" required></div>
     <div class="login-field"><label>E-mail</label><input id="register-email" type="email" autocomplete="email" placeholder="voce@email.com" required></div>
-    <div class="login-field"><label>Senha</label><input id="register-password" type="password" autocomplete="new-password" minlength="6" placeholder="Mínimo de 6 caracteres" required></div>
-    <div class="login-field"><label>Confirmar senha</label><input id="register-confirm" type="password" autocomplete="new-password" minlength="6" placeholder="Repita sua senha" required></div>
+    <div class="login-field"><label>Senha</label><input id="register-password" type="password" autocomplete="new-password" minlength="8" placeholder="Mínimo de 8 caracteres" required></div>
+    <div class="login-field"><label>Confirmar senha</label><input id="register-confirm" type="password" autocomplete="new-password" minlength="8" placeholder="Repita sua senha" required></div>
     <div class="login-error" id="register-error"></div>
     <button class="save-btn" type="submit">Cadastrar e entrar</button>
   </form>
@@ -684,6 +686,7 @@
   <div class="toast" id="toast"></div>
 </div>
 
+<script src="firebase-config.js"></script>
 <script>
 /* ============ DADOS / ESTADO ============ */
 const CATEGORIES = {
@@ -699,82 +702,105 @@ function fmt(d){ return d.toISOString().slice(0,10); }
 const today = new Date(); today.setHours(0,0,0,0);
 function addDays(d,n){ const c=new Date(d); c.setDate(c.getDate()+n); return c; }
 
-const defaultTasks = [];
 let tasks = [];
-let nextId = 1;
 let selectedAgendaDate = fmt(today);
 let selectedPriority = 'media';
 let selectedCategory = 'trabalho';
 let statusFilter = 'todas';
 let categoryFilter = 'todas';
-let database = null;
 let currentUser = null;
 let installPrompt = null;
-const DATA_VERSION = 'clean-v1';
+let firebaseAuth=null;
+let firestoreDb=null;
+let firebaseApi=null;
+let stopTasksListener=null;
 
-function clearLegacyTestData(){
-  if(localStorage.getItem('impulso_data_version')===DATA_VERSION) return;
+function clearUnsafeLegacyData(){
   Object.keys(localStorage).filter(key=>key.startsWith('impulso_tasks_') || key==='impulso_users').forEach(key=>localStorage.removeItem(key));
   sessionStorage.removeItem('impulso_session');
-  localStorage.setItem('impulso_data_version',DATA_VERSION);
-}
-
-function storageKey(){ return `impulso_tasks_${currentUser.tenant_id}`; }
-function registeredUsers(){ return JSON.parse(localStorage.getItem('impulso_users') || '[]'); }
-function allUsers(){ return [...(database?.users || []), ...registeredUsers()]; }
-function saveTenantTasks(){ localStorage.setItem(storageKey(), JSON.stringify(tasks)); }
-function loadTenantTasks(){
-  const saved = localStorage.getItem(storageKey());
-  tasks = saved ? JSON.parse(saved) : defaultTasks.map(t=>({ ...t, tenant_id:currentUser.tenant_id }));
-  nextId = tasks.reduce((max,t)=>Math.max(max,Number(t.id)||0),0)+1;
-  if(!saved) saveTenantTasks();
 }
 
 function showAuthenticatedApp(){
-  const firstName = currentUser.name.split(' ')[0];
+  const firstName = currentUser.displayName.split(' ')[0];
   document.getElementById('header-user-name').textContent = firstName;
-  document.getElementById('profile-name').textContent = currentUser.name;
+  document.getElementById('profile-name').textContent = currentUser.displayName;
   document.getElementById('profile-email').textContent = currentUser.email;
-  const initial=currentUser.name.trim().charAt(0).toUpperCase() || 'U';
+  const initial=currentUser.displayName.trim().charAt(0).toUpperCase() || 'U';
   document.getElementById('profile-initial').textContent = initial;
   document.getElementById('header-avatar').textContent = initial;
   document.getElementById('login-page').classList.add('hidden');
   document.getElementById('phone-app').classList.remove('hidden');
-  loadTenantTasks();
-  renderAll();
   if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) document.getElementById('install-btn').hidden=false;
 }
 
 async function initializeApp(){
-  clearLegacyTestData();
+  clearUnsafeLegacyData();
   try{
-    const response = await fetch('db.json', { cache:'no-store' });
-    if(!response.ok) throw new Error('Banco JSON indisponível');
-    database = await response.json();
-    const session = JSON.parse(sessionStorage.getItem('impulso_session') || 'null');
-    if(session){
-      currentUser = allUsers().find(u=>u.id===session.user_id && u.tenant_id===session.tenant_id && u.active);
-      if(currentUser) showAuthenticatedApp();
-    }
+    const config=window.FIREBASE_CONFIG;
+    if(!config || Object.values(config).some(value=>String(value).startsWith('PREENCHA_'))) throw new Error('Firebase não configurado');
+    const [appModule,authModule,firestoreModule,appCheckModule]=await Promise.all([
+      import('https://www.gstatic.com/firebasejs/12.16.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/12.16.0/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js'),
+      import('https://www.gstatic.com/firebasejs/12.16.0/firebase-app-check.js')
+    ]);
+    firebaseApi={...authModule,...firestoreModule};
+    const app=appModule.initializeApp(config);
+    appCheckModule.initializeAppCheck(app,{
+      provider:new appCheckModule.ReCaptchaEnterpriseProvider(config.appCheckSiteKey),
+      isTokenAutoRefreshEnabled:true
+    });
+    firebaseAuth=authModule.getAuth(app);
+    firebaseAuth.useDeviceLanguage();
+    firestoreDb=firestoreModule.getFirestore(app);
+    await authModule.setPersistence(firebaseAuth,authModule.browserLocalPersistence);
+    authModule.onAuthStateChanged(firebaseAuth,async user=>{
+      if(user && user.emailVerified){
+        currentUser={uid:user.uid,email:user.email,displayName:user.displayName || 'Usuário'};
+        showAuthenticatedApp();
+        subscribeToTasks();
+      }else{
+        if(stopTasksListener){ stopTasksListener(); stopTasksListener=null; }
+        currentUser=null; tasks=[];
+        document.getElementById('phone-app').classList.add('hidden');
+        document.getElementById('login-page').classList.remove('hidden');
+      }
+    });
   }catch(error){
-    document.getElementById('login-error').textContent = 'Não foi possível carregar o banco interno. Inicie pelo servidor local.';
+    console.error(error);
+    document.getElementById('login-error').textContent = 'Firebase não configurado. Consulte o README para concluir a instalação.';
   }
 }
 
-function login(event){
+function friendlyAuthError(error){
+  const messages={
+    'auth/invalid-credential':'E-mail ou senha inválidos.',
+    'auth/email-already-in-use':'Este e-mail já está cadastrado.',
+    'auth/weak-password':'Use uma senha mais forte, com pelo menos 8 caracteres.',
+    'auth/invalid-email':'Digite um e-mail válido.',
+    'auth/too-many-requests':'Muitas tentativas. Aguarde alguns minutos.',
+    'auth/network-request-failed':'Falha de conexão. Verifique sua internet.'
+  };
+  return messages[error.code] || 'Não foi possível concluir. Tente novamente.';
+}
+
+async function login(event){
   event.preventDefault();
-  if(!database) return;
   const email = document.getElementById('login-email').value.trim().toLowerCase();
   const password = document.getElementById('login-password').value;
-  const user = allUsers().find(u=>u.email.toLowerCase()===email && u.password===password && u.active);
-  if(!user){
-    document.getElementById('login-error').textContent = 'E-mail ou senha inválidos.';
-    return;
+  const errorElement=document.getElementById('login-error');
+  try{
+    const credential=await firebaseApi.signInWithEmailAndPassword(firebaseAuth,email,password);
+    if(!credential.user.emailVerified){
+      await firebaseApi.sendEmailVerification(credential.user);
+      await firebaseApi.signOut(firebaseAuth);
+      errorElement.textContent='Confirme seu e-mail. Enviamos um novo link de verificação.';
+      return;
+    }
+    errorElement.textContent='';
+  }catch(error){
+    errorElement.textContent=friendlyAuthError(error);
   }
-  currentUser = user;
-  sessionStorage.setItem('impulso_session', JSON.stringify({ user_id:user.id, tenant_id:user.tenant_id }));
-  document.getElementById('login-error').textContent = '';
-  showAuthenticatedApp();
 }
 
 function showAuthPanel(panel){
@@ -784,31 +810,55 @@ function showAuthPanel(panel){
   document.getElementById('tab-register').classList.toggle('active', panel==='register');
 }
 
-function register(event){
+async function register(event){
   event.preventDefault();
   const name=document.getElementById('register-name').value.trim();
   const email=document.getElementById('register-email').value.trim().toLowerCase();
   const password=document.getElementById('register-password').value;
   const confirmation=document.getElementById('register-confirm').value;
   const error=document.getElementById('register-error');
+  if(name.length<2){ error.textContent='Informe seu nome completo.'; return; }
+  if(password.length<8){ error.textContent='A senha deve ter pelo menos 8 caracteres.'; return; }
   if(password!==confirmation){ error.textContent='As senhas não coincidem.'; return; }
-  if(allUsers().some(user=>user.email.toLowerCase()===email)){ error.textContent='Este e-mail já está cadastrado.'; return; }
-  const user={ id:`local_${Date.now()}`, tenant_id:`tenant_local_${Date.now()}`, name, email, password, role:'owner', active:true };
-  const users=registeredUsers(); users.push(user);
-  localStorage.setItem('impulso_users',JSON.stringify(users));
-  currentUser=user;
-  sessionStorage.setItem('impulso_session',JSON.stringify({user_id:user.id,tenant_id:user.tenant_id}));
-  error.textContent='';
-  showAuthenticatedApp();
+  try{
+    const credential=await firebaseApi.createUserWithEmailAndPassword(firebaseAuth,email,password);
+    await firebaseApi.updateProfile(credential.user,{displayName:name});
+    await firebaseApi.setDoc(firebaseApi.doc(firestoreDb,'users',credential.user.uid),{
+      displayName:name,email,createdAt:firebaseApi.serverTimestamp()
+    });
+    await firebaseApi.sendEmailVerification(credential.user);
+    await firebaseApi.signOut(firebaseAuth);
+    document.getElementById('register-form').reset();
+    showAuthPanel('login');
+    document.getElementById('login-error').textContent='Cadastro criado. Confirme o link enviado ao seu e-mail antes de entrar.';
+  }catch(authError){ error.textContent=friendlyAuthError(authError); }
 }
 
-function logout(){
-  sessionStorage.removeItem('impulso_session');
-  currentUser = null;
-  tasks = [];
-  document.getElementById('phone-app').classList.add('hidden');
-  document.getElementById('login-page').classList.remove('hidden');
+async function resetPassword(){
+  const email=document.getElementById('login-email').value.trim().toLowerCase();
+  const error=document.getElementById('login-error');
+  if(!email){ error.textContent='Digite seu e-mail para recuperar a senha.'; return; }
+  try{
+    await firebaseApi.sendPasswordResetEmail(firebaseAuth,email);
+    error.textContent='Se o e-mail estiver cadastrado, você receberá as instruções de recuperação.';
+  }catch(authError){ error.textContent=friendlyAuthError(authError); }
+}
+
+async function logout(){
+  await firebaseApi.signOut(firebaseAuth);
   document.getElementById('login-form').reset();
+}
+
+function subscribeToTasks(){
+  if(stopTasksListener) stopTasksListener();
+  const tasksRef=firebaseApi.collection(firestoreDb,'users',currentUser.uid,'tasks');
+  stopTasksListener=firebaseApi.onSnapshot(tasksRef,snapshot=>{
+    tasks=snapshot.docs.map(item=>({id:item.id,...item.data()}));
+    renderAll();
+  },error=>{
+    console.error(error);
+    showToast('Não foi possível sincronizar as atividades');
+  });
 }
 
 window.addEventListener('beforeinstallprompt', event=>{
@@ -863,7 +913,7 @@ function taskCardHTML(t, showNotes=false){
   const cat = CATEGORIES[t.category];
   return `
   <div class="card task-card">
-    <div class="task-check ${t.done?'done':''}" onclick="toggleTask(${t.id})">${iconCheck()}</div>
+    <div class="task-check ${t.done?'done':''}" onclick="toggleTask('${t.id}')">${iconCheck()}</div>
     <div class="task-body">
       <div class="task-title ${t.done?'done':''}">${escapeHTML(t.title)}</div>
       <div class="task-meta">
@@ -873,7 +923,7 @@ function taskCardHTML(t, showNotes=false){
       </div>
       ${showNotes && t.notes ? `<div class="task-notes"><strong>Nota</strong>${escapeHTML(t.notes)}</div>` : ''}
     </div>
-    <div class="task-del" onclick="deleteTask(${t.id})">${iconTrash()}</div>
+    <div class="task-del" onclick="deleteTask('${t.id}')">${iconTrash()}</div>
   </div>`;
 }
 
@@ -1034,18 +1084,21 @@ function renderPerfil(){
 }
 
 /* ============ AÇÕES ============ */
-function toggleTask(id){
+async function toggleTask(id){
   const t = tasks.find(x=>x.id===id);
-  t.done = !t.done;
-  saveTenantTasks();
-  showToast(t.done ? 'Atividade concluída 🎉' : 'Marcada como pendente');
-  renderAll();
+  if(!t) return;
+  try{
+    await firebaseApi.updateDoc(firebaseApi.doc(firestoreDb,'users',currentUser.uid,'tasks',id),{
+      done:!t.done,updatedAt:firebaseApi.serverTimestamp()
+    });
+    showToast(!t.done ? 'Atividade concluída 🎉' : 'Marcada como pendente');
+  }catch(error){ showToast('Não foi possível atualizar a atividade'); }
 }
-function deleteTask(id){
-  tasks = tasks.filter(x=>x.id!==id);
-  saveTenantTasks();
-  showToast('Atividade removida');
-  renderAll();
+async function deleteTask(id){
+  try{
+    await firebaseApi.deleteDoc(firebaseApi.doc(firestoreDb,'users',currentUser.uid,'tasks',id));
+    showToast('Atividade removida');
+  }catch(error){ showToast('Não foi possível remover a atividade'); }
 }
 function toggleSwitch(el){ el.classList.toggle('on'); }
 
@@ -1085,27 +1138,27 @@ function openModal(){
 }
 function closeModal(){ document.getElementById('modal-overlay').classList.remove('open'); }
 
-function saveTask(){
+async function saveTask(){
   const title = document.getElementById('f-title').value.trim();
   const date = document.getElementById('f-date').value;
   const time = document.getElementById('f-time').value;
   if(!title){ showToast('Digite um título para a atividade'); return; }
   if(!date || !time){ showToast('Escolha data e hora'); return; }
 
-  tasks.push({
-    id: nextId++,
-    tenant_id: currentUser.tenant_id,
-    title, date, time,
-    category: selectedCategory,
-    priority: selectedPriority,
-    notes: document.getElementById('f-notes').value.trim(),
-    done:false
-  });
-  saveTenantTasks();
-  closeModal();
-  selectedAgendaDate = date;
-  showToast('Atividade cadastrada ✔');
-  renderAll();
+  try{
+    await firebaseApi.addDoc(firebaseApi.collection(firestoreDb,'users',currentUser.uid,'tasks'),{
+      ownerId:currentUser.uid,title,date,time,
+      category:selectedCategory,priority:selectedPriority,
+      notes:document.getElementById('f-notes').value.trim(),done:false,
+      createdAt:firebaseApi.serverTimestamp(),updatedAt:firebaseApi.serverTimestamp()
+    });
+    closeModal();
+    selectedAgendaDate=date;
+    showToast('Atividade cadastrada ✔');
+  }catch(error){
+    console.error(error);
+    showToast('Não foi possível salvar a atividade');
+  }
 }
 
 /* ============ TOAST ============ */
