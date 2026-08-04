@@ -11,7 +11,7 @@
 <title>Impulso — Organizador de Tarefas</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -369,7 +369,6 @@
   .auth-panel{ display:none; }
   .auth-panel.active{ display:block; }
   .login-error{ min-height:20px; color:var(--rose); font-size:12px; margin:2px 0 8px; }
-  .login-hint{ margin-top:18px; padding:12px; border-radius:12px; background:rgba(124,92,252,.10); color:var(--text-muted); font-size:11px; line-height:1.55; }
   .logout-btn{ width:100%; padding:13px; border-radius:14px; border:1px solid rgba(255,92,138,.3); background:rgba(255,92,138,.08); color:var(--rose); font-weight:700; cursor:pointer; }
   .install-btn{ width:100%; padding:14px; border:0; border-radius:14px; background:var(--grad-energy); color:#fff; font-weight:700; cursor:pointer; margin-bottom:10px; }
   .install-btn[hidden]{ display:none; }
@@ -399,7 +398,6 @@
     <div class="login-error" id="register-error"></div>
     <button class="save-btn" type="submit">Cadastrar e entrar</button>
   </form>
-  <div class="login-hint"><strong>Acesso de demonstração</strong><br>demo@impulso.app · demo123</div>
 </main>
 
 <div class="phone hidden" id="phone-app">
@@ -419,10 +417,10 @@
       <div class="top-header">
         <div>
           <div class="hello">Bom dia,</div>
-          <div class="name"><span id="header-user-name">Marina</span> 👋</div>
+          <div class="name"><span id="header-user-name">Usuário</span> 👋</div>
           <div class="date-pill" id="today-label"></div>
         </div>
-        <div class="avatar">M</div>
+        <div class="avatar" id="header-avatar">U</div>
       </div>
 
       <div class="card ring-card">
@@ -446,7 +444,7 @@
         <div class="ring-info">
           <div class="title">Seu impulso diário</div>
           <div class="sub" id="ring-sub">carregando…</div>
-          <div class="streak-chip">🔥 <span id="streak-num">5</span> dias seguidos</div>
+          <div class="streak-chip">🔥 <span id="streak-num">0</span> dias seguidos</div>
         </div>
       </div>
 
@@ -527,9 +525,9 @@
     <!-- ===================== PERFIL ===================== -->
     <section class="screen" id="screen-perfil">
       <div class="profile-head">
-        <div class="profile-avatar" id="profile-initial">M</div>
-        <h2 id="profile-name">Marina Alves</h2>
-        <p id="profile-email">marina@impulso.app</p>
+        <div class="profile-avatar" id="profile-initial">U</div>
+        <h2 id="profile-name">Usuário</h2>
+        <p id="profile-email"></p>
       </div>
 
       <div class="card" style="margin-top:16px;">
@@ -537,8 +535,8 @@
           <h3 style="font-size:13.5px;">Conquistas</h3>
         </div>
         <div class="badge-grid">
-          <div class="badge unlocked"><div class="bcircle">🔥</div><span>Sequência 5d</span></div>
-          <div class="badge unlocked"><div class="bcircle">✅</div><span>50 tarefas</span></div>
+          <div class="badge"><div class="bcircle">🔥</div><span>Sequência</span></div>
+          <div class="badge"><div class="bcircle">✅</div><span>Primeira tarefa</span></div>
           <div class="badge"><div class="bcircle">🌙</div><span>Madrugador</span></div>
           <div class="badge"><div class="bcircle">🏆</div><span>Semana 100%</span></div>
         </div>
@@ -676,20 +674,9 @@ function fmt(d){ return d.toISOString().slice(0,10); }
 const today = new Date(); today.setHours(0,0,0,0);
 function addDays(d,n){ const c=new Date(d); c.setDate(c.getDate()+n); return c; }
 
-const defaultTasks = [
-  { id:1, title:'Revisar proposta do cliente', date:fmt(today), time:'09:00', category:'trabalho', priority:'alta', notes:'', done:true },
-  { id:2, title:'Treino de força', date:fmt(today), time:'07:00', category:'saude', priority:'media', notes:'', done:true },
-  { id:3, title:'Estudar React avançado', date:fmt(today), time:'14:30', category:'estudo', priority:'media', notes:'Capítulo de hooks', done:false },
-  { id:4, title:'Ligar para o dentista', date:fmt(today), time:'11:00', category:'pessoal', priority:'baixa', notes:'', done:false },
-  { id:5, title:'Reunião de alinhamento', date:fmt(today), time:'16:00', category:'trabalho', priority:'alta', notes:'', done:false },
-  { id:6, title:'Organizar a lavanderia', date:fmt(today), time:'19:30', category:'casa', priority:'baixa', notes:'', done:false },
-  { id:7, title:'Apresentação do projeto', date:fmt(addDays(today,1)), time:'10:00', category:'trabalho', priority:'alta', notes:'', done:false },
-  { id:8, title:'Consulta médica', date:fmt(addDays(today,1)), time:'15:00', category:'saude', priority:'media', notes:'', done:false },
-  { id:9, title:'Compras da semana', date:fmt(addDays(today,2)), time:'18:00', category:'casa', priority:'baixa', notes:'', done:false },
-  { id:10,title:'Aula de inglês', date:fmt(addDays(today,-1)), time:'08:00', category:'estudo', priority:'media', notes:'', done:false },
-];
+const defaultTasks = [];
 let tasks = [];
-let nextId = 11;
+let nextId = 1;
 let selectedAgendaDate = fmt(today);
 let selectedPriority = 'media';
 let selectedCategory = 'trabalho';
@@ -698,6 +685,14 @@ let categoryFilter = 'todas';
 let database = null;
 let currentUser = null;
 let installPrompt = null;
+const DATA_VERSION = 'clean-v1';
+
+function clearLegacyTestData(){
+  if(localStorage.getItem('impulso_data_version')===DATA_VERSION) return;
+  Object.keys(localStorage).filter(key=>key.startsWith('impulso_tasks_') || key==='impulso_users').forEach(key=>localStorage.removeItem(key));
+  sessionStorage.removeItem('impulso_session');
+  localStorage.setItem('impulso_data_version',DATA_VERSION);
+}
 
 function storageKey(){ return `impulso_tasks_${currentUser.tenant_id}`; }
 function registeredUsers(){ return JSON.parse(localStorage.getItem('impulso_users') || '[]'); }
@@ -715,14 +710,18 @@ function showAuthenticatedApp(){
   document.getElementById('header-user-name').textContent = firstName;
   document.getElementById('profile-name').textContent = currentUser.name;
   document.getElementById('profile-email').textContent = currentUser.email;
-  document.getElementById('profile-initial').textContent = currentUser.name.charAt(0).toUpperCase();
+  const initial=currentUser.name.trim().charAt(0).toUpperCase() || 'U';
+  document.getElementById('profile-initial').textContent = initial;
+  document.getElementById('header-avatar').textContent = initial;
   document.getElementById('login-page').classList.add('hidden');
   document.getElementById('phone-app').classList.remove('hidden');
   loadTenantTasks();
   renderAll();
+  if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone) document.getElementById('install-btn').hidden=false;
 }
 
 async function initializeApp(){
+  clearLegacyTestData();
   try{
     const response = await fetch('db.json', { cache:'no-store' });
     if(!response.ok) throw new Error('Banco JSON indisponível');
@@ -794,7 +793,10 @@ window.addEventListener('beforeinstallprompt', event=>{
 });
 
 async function installApp(){
-  if(!installPrompt) return;
+  if(!installPrompt){
+    if(/iphone|ipad|ipod/i.test(navigator.userAgent)) alert('No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.');
+    return;
+  }
   await installPrompt.prompt();
   installPrompt = null;
   document.getElementById('install-btn').hidden = true;
@@ -860,6 +862,13 @@ function renderDashboard(){
   const pending = todays.length - done;
   const late = tasks.filter(t=>!t.done && t.date < fmt(today)).length;
   const pct = todays.length ? Math.round((done/todays.length)*100) : 0;
+  let streak=0;
+  for(let offset=0; offset<365; offset++){
+    const date=fmt(addDays(today,-offset));
+    if(tasks.some(t=>t.date===date && t.done)) streak++;
+    else break;
+  }
+  document.getElementById('streak-num').textContent=streak;
 
   const r = 50, c = 2*Math.PI*r;
   const ring = document.getElementById('ring-progress');
@@ -990,7 +999,7 @@ function renderPerfil(){
     const ds = fmt(d);
     const dayTasks = tasks.filter(t=>t.date===ds);
     const done = dayTasks.filter(t=>t.done).length;
-    const pct = dayTasks.length ? Math.round((done/dayTasks.length)*100) : (ds===fmt(today)?0:Math.round(Math.random()*40+30));
+    const pct = dayTasks.length ? Math.round((done/dayTasks.length)*100) : 0;
     const h = Math.max(8,pct);
     return `<div class="week-bar-wrap">
       <div class="week-bar" style="height:${h}%;"></div>

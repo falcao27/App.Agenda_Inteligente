@@ -1,9 +1,12 @@
-const CACHE_NAME = 'impulso-v2';
+const CACHE_NAME = 'impulso-v3';
 const APP_FILES = [
   './',
   './index.html',
   './manifest.json',
   './db.json',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './icons/icon.svg'
 ];
 

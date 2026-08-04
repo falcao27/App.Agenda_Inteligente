@@ -5,7 +5,6 @@ Aplicativo web progressivo (PWA) para organizar tarefas pessoais. Possui dashboa
 ## Funcionalidades
 
 - Login e cadastro de usuários
-- Conta pública de demonstração
 - Dados separados por usuário (`tenant_id` interno)
 - Criação e exclusão de atividades
 - Data, horário, categoria, prioridade e notas
@@ -17,15 +16,6 @@ Aplicativo web progressivo (PWA) para organizar tarefas pessoais. Possui dashboa
 - PWA instalável, com ícone e modo standalone
 - Cache offline por Service Worker
 - Layout responsivo para celular
-
-## Acesso de demonstração
-
-Use estas credenciais para testar sem criar uma conta:
-
-```text
-E-mail: demo@impulso.app
-Senha: demo123
-```
 
 ## Executar localmente
 
@@ -68,7 +58,7 @@ server.py           Servidor HTTP local
 iniciar.bat         Inicializador para Windows
 ```
 
-O `db.json` contém as coleções `tenants`, `users`, `categories`, `tasks` e `settings`. Contas cadastradas e tarefas criadas são gravadas no `localStorage` do navegador e isoladas por um identificador interno.
+O `db.json` contém as coleções `tenants`, `users`, `categories`, `tasks` e `settings`, todas sem massa de teste. Cada cadastro começa com uma agenda vazia. Contas cadastradas e tarefas criadas são gravadas no `localStorage` do navegador e isoladas por um identificador interno.
 
 ## Limitações e segurança
 
