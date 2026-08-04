@@ -1,4 +1,4 @@
-const CACHE_NAME = 'impulso-v9';
+const CACHE_NAME = 'impulso-v10';
 const APP_FILES = [
   './',
   './index.html',
