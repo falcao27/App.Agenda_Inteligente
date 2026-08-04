@@ -751,7 +751,7 @@ async function initializeApp(){
       isTokenAutoRefreshEnabled:true
     });
     firebaseAuth=authModule.getAuth(app);
-    firebaseAuth.useDeviceLanguage();
+    authModule.useDeviceLanguage(firebaseAuth);
     firestoreDb=firestoreModule.getFirestore(app);
     await authModule.setPersistence(firebaseAuth,authModule.browserLocalPersistence);
     authModule.onAuthStateChanged(firebaseAuth,async user=>{
