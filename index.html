@@ -189,6 +189,11 @@
   .task-prio{ width:6px; height:6px; border-radius:50%; flex-shrink:0; }
   .task-del{ flex-shrink:0; width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--text-dim); opacity:.7; }
   .task-del:active{ background:rgba(255,92,138,0.15); color:var(--rose); }
+  .task-actions{ display:flex; flex-direction:column; gap:4px; flex-shrink:0; }
+  .task-edit{ flex-shrink:0; width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--violet-light); opacity:.8; cursor:pointer; }
+  .task-edit:active{ background:rgba(124,92,252,.15); }
+  .task-reminder{ flex-shrink:0; width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--amber); opacity:.8; cursor:pointer; }
+  .task-reminder:active{ background:rgba(255,184,77,.15); }
 
   /* ---------- DATE STRIP (agenda) ---------- */
   .date-strip{ display:flex; gap:8px; overflow-x:auto; padding:2px 0 4px; margin-bottom:6px; }
@@ -638,7 +643,7 @@
     <div class="sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-head">
-        <h2>Nova atividade</h2>
+        <h2 id="sheet-title">Nova atividade</h2>
         <div class="sheet-close" onclick="closeModal()">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F5F3FF" stroke-width="2.3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </div>
@@ -679,7 +684,7 @@
         <textarea id="f-notes" placeholder="Detalhes da atividade…"></textarea>
       </div>
 
-      <button class="save-btn" onclick="saveTask()">Salvar atividade</button>
+      <button class="save-btn" id="save-task-btn" onclick="saveTask()">Salvar atividade</button>
     </div>
   </div>
 
@@ -706,6 +711,7 @@ let tasks = [];
 let selectedAgendaDate = fmt(today);
 let selectedPriority = 'media';
 let selectedCategory = 'trabalho';
+let editingTaskId = null;
 let statusFilter = 'todas';
 let categoryFilter = 'todas';
 let currentUser = null;
@@ -908,6 +914,12 @@ function dowShort(d){ return ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d.getD
 function escapeHTML(value){
   return String(value ?? '').replace(/[&<>'"]/g, char=>({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
 }
+function iconEdit(){
+  return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>';
+}
+function iconBell(){
+  return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+}
 
 function taskCardHTML(t, showNotes=false){
   const cat = CATEGORIES[t.category];
@@ -923,7 +935,11 @@ function taskCardHTML(t, showNotes=false){
       </div>
       ${showNotes && t.notes ? `<div class="task-notes"><strong>Nota</strong>${escapeHTML(t.notes)}</div>` : ''}
     </div>
-    <div class="task-del" onclick="deleteTask('${t.id}')">${iconTrash()}</div>
+    <div class="task-actions">
+      <div class="task-reminder" onclick="addToCalendar('${t.id}')" aria-label="Adicionar lembrete de 15 minutos">${iconBell()}</div>
+      <div class="task-edit" onclick="openModal('${t.id}')" aria-label="Editar atividade">${iconEdit()}</div>
+      <div class="task-del" onclick="deleteTask('${t.id}')" aria-label="Excluir atividade">${iconTrash()}</div>
+    </div>
   </div>`;
 }
 
@@ -1126,14 +1142,18 @@ function selectPriority(p){
   selectedPriority = p;
   document.querySelectorAll('.prio-chip').forEach(c=>c.classList.toggle('selected', c.dataset.p===p));
 }
-function openModal(){
-  document.getElementById('f-title').value='';
-  document.getElementById('f-date').value = fmt(today);
-  document.getElementById('f-time').value = '09:00';
-  document.getElementById('f-notes').value='';
-  selectedCategory='trabalho'; selectedPriority='media';
+function openModal(taskId=null){
+  editingTaskId=taskId;
+  const task=taskId ? tasks.find(item=>item.id===taskId) : null;
+  document.getElementById('sheet-title').textContent=task ? 'Editar atividade' : 'Nova atividade';
+  document.getElementById('save-task-btn').textContent=task ? 'Salvar alterações' : 'Salvar atividade';
+  document.getElementById('f-title').value=task?.title || '';
+  document.getElementById('f-date').value=task?.date || fmt(today);
+  document.getElementById('f-time').value=task?.time || '09:00';
+  document.getElementById('f-notes').value=task?.notes || '';
+  selectedCategory=task?.category || 'trabalho'; selectedPriority=task?.priority || 'media';
   buildCatOptions();
-  selectPriority('media');
+  selectPriority(selectedPriority);
   document.getElementById('modal-overlay').classList.add('open');
 }
 function closeModal(){ document.getElementById('modal-overlay').classList.remove('open'); }
@@ -1146,15 +1166,21 @@ async function saveTask(){
   if(!date || !time){ showToast('Escolha data e hora'); return; }
 
   try{
-    await firebaseApi.addDoc(firebaseApi.collection(firestoreDb,'users',currentUser.uid,'tasks'),{
-      ownerId:currentUser.uid,title,date,time,
-      category:selectedCategory,priority:selectedPriority,
-      notes:document.getElementById('f-notes').value.trim(),done:false,
-      createdAt:firebaseApi.serverTimestamp(),updatedAt:firebaseApi.serverTimestamp()
-    });
+    const taskData={
+      title,date,time,category:selectedCategory,priority:selectedPriority,
+      notes:document.getElementById('f-notes').value.trim(),updatedAt:firebaseApi.serverTimestamp()
+    };
+    if(editingTaskId){
+      await firebaseApi.updateDoc(firebaseApi.doc(firestoreDb,'users',currentUser.uid,'tasks',editingTaskId),taskData);
+    }else{
+      await firebaseApi.addDoc(firebaseApi.collection(firestoreDb,'users',currentUser.uid,'tasks'),{
+        ownerId:currentUser.uid,...taskData,done:false,createdAt:firebaseApi.serverTimestamp()
+      });
+    }
     closeModal();
     selectedAgendaDate=date;
-    showToast('Atividade cadastrada ✔');
+    showToast(editingTaskId ? 'Atividade atualizada ✔' : 'Atividade cadastrada ✔');
+    editingTaskId=null;
   }catch(error){
     console.error(error);
     showToast('Não foi possível salvar a atividade');
@@ -1185,6 +1211,35 @@ document.getElementById('register-form').addEventListener('submit', register);
 /* ============ INIT ============ */
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>navigator.serviceWorker.register('service-worker.js'));
+}
+function escapeICS(value){
+  return String(value || '').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+}
+function addToCalendar(id){
+  const task=tasks.find(item=>item.id===id);
+  if(!task) return;
+  const start=new Date(`${task.date}T${task.time}:00`);
+  if(Number.isNaN(start.getTime())){ showToast('Data ou horário inválido'); return; }
+  const end=new Date(start.getTime()+30*60*1000);
+  const calendarDate=date=>{
+    const pad=value=>String(value).padStart(2,'0');
+    return `${date.getFullYear()}${pad(date.getMonth()+1)}${pad(date.getDate())}T${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+  };
+  const content=[
+    'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Impulso//Agenda Inteligente//PT-BR','CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',`UID:${task.id}@impulso.app`,`DTSTAMP:${calendarDate(new Date())}`,
+    `DTSTART:${calendarDate(start)}`,`DTEND:${calendarDate(end)}`,
+    `SUMMARY:${escapeICS(task.title)}`,`DESCRIPTION:${escapeICS(task.notes)}`,
+    'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY',`DESCRIPTION:Lembrete: ${escapeICS(task.title)}`,'END:VALARM',
+    'END:VEVENT','END:VCALENDAR'
+  ].join('\r\n');
+  const file=new Blob([content],{type:'text/calendar;charset=utf-8'});
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(file);
+  link.download=`${task.title.replace(/[^a-z0-9á-ú_-]/gi,'_')}.ics`;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  showToast('Confirme o evento no Calendário');
 }
 initializeApp();
 </script>

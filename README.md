@@ -15,6 +15,7 @@ PWA responsiva para organização de atividades, pronta para Vercel ou Firebase 
 - Agenda, busca, filtros, prioridades, categorias e notas
 - Dashboard e estatísticas calculados somente com dados reais
 - PWA instalável no iPhone e Android
+- Lembrete nativo no Calendário do celular 15 minutos antes da tarefa
 - Cabeçalhos HTTP de segurança para Vercel e Firebase Hosting
 
 ## Arquitetura de segurança
@@ -113,6 +114,8 @@ Acesse <http://127.0.0.1:8000>. Adicione `localhost` aos domínios autorizados d
 2. Toque em **Compartilhar**.
 3. Escolha **Adicionar à Tela de Início**.
 4. Abra o Impulso pelo ícone instalado.
+
+Para receber um lembrete gratuito mesmo com o app fechado, toque no sino da tarefa e confirme a inclusão do evento no Calendário. O arquivo de calendário inclui um alarme 15 minutos antes do horário cadastrado.
 
 ## Arquivos principais
 

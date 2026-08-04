@@ -56,7 +56,20 @@ service cloud.firestore {
           && resource.data.ownerId == request.auth.uid
           && request.resource.data.ownerId == resource.data.ownerId
           && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'updatedAt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'date', 'time', 'category', 'priority', 'notes', 'done', 'updatedAt'
+          ])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 1
+          && request.resource.data.title.size() <= 160
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && request.resource.data.time is string
+          && request.resource.data.time.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+          && request.resource.data.category in ['trabalho', 'estudo', 'saude', 'pessoal', 'casa']
+          && request.resource.data.priority in ['baixa', 'media', 'alta']
+          && request.resource.data.notes is string
+          && request.resource.data.notes.size() <= 2000
           && request.resource.data.done is bool
           && request.resource.data.updatedAt is timestamp;
         allow delete: if verifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
