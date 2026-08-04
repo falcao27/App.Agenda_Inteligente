@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "tenants": [
+    { "id": "tenant_impulso", "slug": "impulso", "name": "Impulso" },
+    { "id": "tenant_orbita", "slug": "orbita", "name": "Órbita" }
+  ],
+  "users": [
+    { "id": 1, "tenant_id": "tenant_impulso", "name": "Usuário Demo", "email": "demo@impulso.app", "password": "demo123", "role": "admin", "active": true },
+    { "id": 2, "tenant_id": "tenant_orbita", "name": "Rafael Lima", "email": "rafael@orbita.app", "password": "orbita123", "role": "admin", "active": true }
+  ],
+  "categories": [
+    { "id": "trabalho", "label": "Trabalho", "color": "#7C5CFC" },
+    { "id": "estudo", "label": "Estudo", "color": "#4DA3FF" },
+    { "id": "saude", "label": "Saúde", "color": "#33D9A5" },
+    { "id": "pessoal", "label": "Pessoal", "color": "#FF6B4A" },
+    { "id": "casa", "label": "Casa", "color": "#FFB84D" }
+  ],
+  "tasks": [],
+  "settings": [
+    { "tenant_id": "tenant_impulso", "notifications": true, "focus_mode": false, "daily_goal": 3 },
+    { "tenant_id": "tenant_orbita", "notifications": true, "focus_mode": false, "daily_goal": 3 }
+  ]
+}

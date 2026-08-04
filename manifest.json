@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Impulso — Organizador de Tarefas",
+  "short_name": "Impulso",
+  "description": "Agenda inteligente para organizar tarefas pessoais e de equipes.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0E0C18",
+  "theme_color": "#181330",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
