@@ -35,7 +35,7 @@ service cloud.firestore {
         allow create: if verifiedOwner(userId)
           && request.resource.data.keys().hasOnly([
             'ownerId', 'title', 'date', 'time', 'category', 'priority',
-            'notes', 'done', 'createdAt', 'updatedAt'
+            'notes', 'done', 'reminderAdded', 'createdAt', 'updatedAt'
           ])
           && request.resource.data.ownerId == request.auth.uid
           && request.resource.data.title is string
@@ -50,6 +50,7 @@ service cloud.firestore {
           && request.resource.data.notes is string
           && request.resource.data.notes.size() <= 2000
           && request.resource.data.done == false
+          && request.resource.data.reminderAdded == false
           && request.resource.data.createdAt is timestamp
           && request.resource.data.updatedAt is timestamp;
         allow update: if verifiedOwner(userId)
@@ -57,7 +58,7 @@ service cloud.firestore {
           && request.resource.data.ownerId == resource.data.ownerId
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'title', 'date', 'time', 'category', 'priority', 'notes', 'done', 'updatedAt'
+            'title', 'date', 'time', 'category', 'priority', 'notes', 'done', 'reminderAdded', 'updatedAt'
           ])
           && request.resource.data.title is string
           && request.resource.data.title.size() >= 1
@@ -71,6 +72,7 @@ service cloud.firestore {
           && request.resource.data.notes is string
           && request.resource.data.notes.size() <= 2000
           && request.resource.data.done is bool
+          && request.resource.data.get('reminderAdded', false) is bool
           && request.resource.data.updatedAt is timestamp;
         allow delete: if verifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
       }

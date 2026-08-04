@@ -194,6 +194,8 @@
   .task-edit:active{ background:rgba(124,92,252,.15); }
   .task-reminder{ flex-shrink:0; width:28px; height:28px; border-radius:8px; display:flex; align-items:center; justify-content:center; color:var(--amber); opacity:.8; cursor:pointer; }
   .task-reminder:active{ background:rgba(255,184,77,.15); }
+  .task-reminder.active{ background:rgba(255,184,77,.18); opacity:1; box-shadow:inset 0 0 0 1px rgba(255,184,77,.35); }
+  .task-reminder.active svg{ fill:currentColor; }
 
   /* ---------- DATE STRIP (agenda) ---------- */
   .date-strip{ display:flex; gap:8px; overflow-x:auto; padding:2px 0 4px; margin-bottom:6px; }
@@ -378,6 +380,16 @@
   .logout-btn{ width:100%; padding:13px; border-radius:14px; border:1px solid rgba(255,92,138,.3); background:rgba(255,92,138,.08); color:var(--rose); font-weight:700; cursor:pointer; }
   .install-btn{ width:100%; padding:14px; border:0; border-radius:14px; background:var(--grad-energy); color:#fff; font-weight:700; cursor:pointer; margin-bottom:10px; }
   .install-btn[hidden]{ display:none; }
+  .confirm-overlay{ position:absolute; inset:0; z-index:80; display:none; align-items:center; justify-content:center; padding:24px; background:rgba(6,5,14,.72); backdrop-filter:blur(6px); }
+  .confirm-overlay.open{ display:flex; }
+  .confirm-dialog{ width:100%; padding:22px; border-radius:22px; background:linear-gradient(180deg,#241D42,#17112B); border:1px solid var(--border); box-shadow:var(--shadow-float); text-align:center; }
+  .confirm-icon{ width:48px; height:48px; margin:0 auto 14px; border-radius:15px; display:flex; align-items:center; justify-content:center; background:rgba(255,92,138,.14); color:var(--rose); font-size:22px; }
+  .confirm-dialog h3{ font-size:17px; margin-bottom:7px; }
+  .confirm-dialog p{ color:var(--text-muted); font-size:12.5px; line-height:1.5; }
+  .confirm-actions{ display:flex; gap:10px; margin-top:20px; }
+  .confirm-actions button{ flex:1; padding:13px; border-radius:13px; font-weight:700; cursor:pointer; }
+  .confirm-cancel{ border:1px solid var(--border); background:var(--surface); color:var(--text); }
+  .confirm-delete{ border:0; background:var(--rose); color:#fff; }
 
   /* ---------- APP NATIVO EM CELULARES ---------- */
   @media (max-width:600px){
@@ -689,6 +701,17 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <div class="confirm-overlay" id="delete-confirmation">
+    <div class="confirm-dialog">
+      <div class="confirm-icon">🗑</div>
+      <h3>Excluir atividade?</h3>
+      <p>Esta ação é permanente e não poderá ser desfeita.</p>
+      <div class="confirm-actions">
+        <button class="confirm-cancel" type="button" onclick="cancelDelete()">Cancelar</button>
+        <button class="confirm-delete" type="button" onclick="confirmDelete()">Excluir</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script src="firebase-config.js"></script>
@@ -712,6 +735,7 @@ let selectedAgendaDate = fmt(today);
 let selectedPriority = 'media';
 let selectedCategory = 'trabalho';
 let editingTaskId = null;
+let pendingDeleteId = null;
 let statusFilter = 'todas';
 let categoryFilter = 'todas';
 let currentUser = null;
@@ -936,9 +960,9 @@ function taskCardHTML(t, showNotes=false){
       ${showNotes && t.notes ? `<div class="task-notes"><strong>Nota</strong>${escapeHTML(t.notes)}</div>` : ''}
     </div>
     <div class="task-actions">
-      <div class="task-reminder" onclick="addToCalendar('${t.id}')" aria-label="Adicionar lembrete de 15 minutos">${iconBell()}</div>
+      <div class="task-reminder ${t.reminderAdded?'active':''}" onclick="addToCalendar('${t.id}')" aria-label="${t.reminderAdded?'Lembrete adicionado':'Adicionar lembrete de 15 minutos'}">${iconBell()}</div>
       <div class="task-edit" onclick="openModal('${t.id}')" aria-label="Editar atividade">${iconEdit()}</div>
-      <div class="task-del" onclick="deleteTask('${t.id}')" aria-label="Excluir atividade">${iconTrash()}</div>
+      <div class="task-del" onclick="requestDelete('${t.id}')" aria-label="Excluir atividade">${iconTrash()}</div>
     </div>
   </div>`;
 }
@@ -1110,7 +1134,18 @@ async function toggleTask(id){
     showToast(!t.done ? 'Atividade concluída 🎉' : 'Marcada como pendente');
   }catch(error){ showToast('Não foi possível atualizar a atividade'); }
 }
-async function deleteTask(id){
+function requestDelete(id){
+  pendingDeleteId=id;
+  document.getElementById('delete-confirmation').classList.add('open');
+}
+function cancelDelete(){
+  pendingDeleteId=null;
+  document.getElementById('delete-confirmation').classList.remove('open');
+}
+async function confirmDelete(){
+  const id=pendingDeleteId;
+  cancelDelete();
+  if(!id) return;
   try{
     await firebaseApi.deleteDoc(firebaseApi.doc(firestoreDb,'users',currentUser.uid,'tasks',id));
     showToast('Atividade removida');
@@ -1174,7 +1209,7 @@ async function saveTask(){
       await firebaseApi.updateDoc(firebaseApi.doc(firestoreDb,'users',currentUser.uid,'tasks',editingTaskId),taskData);
     }else{
       await firebaseApi.addDoc(firebaseApi.collection(firestoreDb,'users',currentUser.uid,'tasks'),{
-        ownerId:currentUser.uid,...taskData,done:false,createdAt:firebaseApi.serverTimestamp()
+        ownerId:currentUser.uid,...taskData,done:false,reminderAdded:false,createdAt:firebaseApi.serverTimestamp()
       });
     }
     closeModal();
@@ -1215,7 +1250,7 @@ if('serviceWorker' in navigator){
 function escapeICS(value){
   return String(value || '').replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
 }
-function addToCalendar(id){
+async function addToCalendar(id){
   const task=tasks.find(item=>item.id===id);
   if(!task) return;
   const start=new Date(`${task.date}T${task.time}:00`);
@@ -1239,6 +1274,11 @@ function addToCalendar(id){
   link.download=`${task.title.replace(/[^a-z0-9á-ú_-]/gi,'_')}.ics`;
   document.body.appendChild(link); link.click(); link.remove();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  try{
+    await firebaseApi.updateDoc(firebaseApi.doc(firestoreDb,'users',currentUser.uid,'tasks',id),{
+      reminderAdded:true,updatedAt:firebaseApi.serverTimestamp()
+    });
+  }catch(error){ console.error(error); }
   showToast('Confirme o evento no Calendário');
 }
 initializeApp();
